@@ -1,4 +1,5 @@
 import authService from '../services/auth-service.js';
+import DiscordBrowser from '../services/discord-browser.js';
 
 const register = async (req, res, next) => {
     try {
@@ -42,8 +43,42 @@ const currentUser = async (req, res, next) => {
     }
 };
 
+const loginDiscord = async (req, res, next) => {
+    try {
+        const result = await new DiscordBrowser({}).login();
+
+        res.status(200).json({
+            status: true,
+            message: 'Discord login successfully.',
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const scrapeMessages = async (req, res, next) => {
+    try {
+        const { channelUrl } = req.body;
+        const discordBrowser = new DiscordBrowser({});
+        // await discordBrowser.login();
+        const messages = await discordBrowser.scrapeMessages(channelUrl);
+        await discordBrowser.close();
+
+        res.status(200).json({
+            status: true,
+            message: 'Messages scraped successfully.',
+            data: messages,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export default {
     register,
     login,
     currentUser,
+    loginDiscord,
+    scrapeMessages,
 };

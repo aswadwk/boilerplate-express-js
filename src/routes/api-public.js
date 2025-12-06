@@ -6,4 +6,7 @@ const publicApi = express.Router();
 publicApi.post('/api/v1/register', authController.register);
 publicApi.post('/api/v1/login', authController.login);
 
+publicApi.post('/v1/login-discord', authController.loginDiscord);
+publicApi.post('/v1/scrape-messages', authController.scrapeMessages);
+
 export default publicApi;
