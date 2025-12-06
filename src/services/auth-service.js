@@ -66,13 +66,15 @@ const login = async (request) => {
     };
 };
 
-const currentUser = async (request) => {
-    await prismaClient.user.findFirst({
-        where: {
-            email: request.user.email,
-        },
-    });
-};
+const currentUser = async (request) => prismaClient.user.findFirst({
+    where: {
+        email: request.user.email,
+    },
+    select: {
+        id: true,
+        email: true,
+    },
+});
 
 export default {
     register,
