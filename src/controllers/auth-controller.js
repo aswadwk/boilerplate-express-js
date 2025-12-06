@@ -1,3 +1,4 @@
+import logger from '../application/logging.js';
 import authService from '../services/auth-service.js';
 import DiscordBrowser from '../services/discord-browser.js';
 
@@ -59,16 +60,40 @@ const loginDiscord = async (req, res, next) => {
 
 const scrapeMessages = async (req, res, next) => {
     try {
-        const { channelUrl } = req.body;
+        const { channelUrl, options } = req.body;
         const discordBrowser = new DiscordBrowser({});
-        // await discordBrowser.login();
-        const messages = await discordBrowser.scrapeMessages(channelUrl);
-        await discordBrowser.close();
+        await discordBrowser.login();
+        const messages = await discordBrowser.scrapeMessages(channelUrl, options);
+        logger.info(`Scraped ${messages.length} messages from ${channelUrl}`);
+        // await discordBrowser.close();
+
+        await discordBrowser.listenForNewMessages(
+            channelUrl,
+            (msg) => console.log('New message:', msg),
+        );
 
         res.status(200).json({
             status: true,
             message: 'Messages scraped successfully.',
             data: messages,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const sendMessage = async (req, res, next) => {
+    try {
+        const { channelUrl, options } = req.body;
+        const discordBrowser = new DiscordBrowser({});
+        await discordBrowser.login();
+        const result = await discordBrowser.sendMessage(channelUrl, options);
+        logger.info(`Sent message to ${channelUrl}`);
+
+        res.status(200).json({
+            status: true,
+            message: 'Message sent successfully.',
+            data: result,
         });
     } catch (error) {
         next(error);
@@ -81,4 +106,5 @@ export default {
     currentUser,
     loginDiscord,
     scrapeMessages,
+    sendMessage,
 };
