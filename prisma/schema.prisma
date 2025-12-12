@@ -20,3 +20,14 @@ model User {
 
   @@map("users")
 }
+
+model Session {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  name        String
+  sessionJson String
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@map("sessions")
+}

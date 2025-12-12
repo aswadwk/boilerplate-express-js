@@ -1,6 +1,8 @@
 import logger from '../application/logging.js';
 import authService from '../services/auth-service.js';
 import DiscordBrowser from '../services/discord-browser.js';
+import discordLoginService from '../services/discord-login-service.js';
+import sessionService from '../services/session-service.js';
 
 const register = async (req, res, next) => {
     try {
@@ -100,6 +102,40 @@ const sendMessage = async (req, res, next) => {
     }
 };
 
+const createSession = async (req, res, next) => {
+    try {
+        const { name } = req.body;
+
+        res.status(200).json({
+            status: true,
+            message: 'Session created successfully.',
+            data: await sessionService.createSession(name, req.user.id),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getDiscordUrlLogin = async (req, res, next) => {
+    try {
+        res.status(200).json({
+            status: true,
+            message: 'Discord login successfully.',
+            data: await discordLoginService.login(),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const discordLoginWindow = async (req, res, next) => {
+    try {
+        res.send(await discordLoginService.loginWindow(req.query.ws));
+    } catch (error) {
+        next(error);
+    }
+};
+
 export default {
     register,
     login,
@@ -107,4 +143,7 @@ export default {
     loginDiscord,
     scrapeMessages,
     sendMessage,
+    createSession,
+    getDiscordUrlLogin,
+    discordLoginWindow,
 };

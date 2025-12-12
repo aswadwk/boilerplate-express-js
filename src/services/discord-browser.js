@@ -1,16 +1,17 @@
-import fs from 'fs';
-import path from 'path';
 import { chromium } from 'playwright';
 import logger from '../application/logging.js';
+import sessionService from './session-service.js';
 
 class DiscordBrowser {
     constructor(config = {}) {
-        this.userDataDir = config?.userDataDir || './sessions/discord';
+        this.userDataDir = config?.userDataDir || './sessions/discord'; // profile directory
         this.headless = config?.headless !== undefined ? config.headless : false;
         this.browser = null;
         this.pages = new Map(); // Store multiple pages with their URLs as keys
         this.activeListeners = new Map(); // Store active listeners per page
         this.loginUrl = config.loginUrl || 'https://discord.com/login';
+        this.userId = config.userId;
+        this.name = config.name;
         this.email = config.email;
         this.password = config.password;
         this.proxy = config.proxy || null;
@@ -73,11 +74,10 @@ class DiscordBrowser {
     async login(pageKey = 'default') {
         const page = await this.getPage(pageKey);
 
-        const sessionPath = path.join(this.userDataDir, 'session.json');
+        const session = await sessionService.checkSessionExists(this.userId, this.name);
 
-        // Load cookies kalau sudah login sebelumnya
-        if (fs.existsSync(sessionPath)) {
-            const cookies = JSON.parse(fs.readFileSync(sessionPath));
+        if (session) {
+            const cookies = JSON.parse(session.sessionJson);
             await this.browser.addCookies(cookies);
             logger.info('Cookies loaded. Skipping login.');
             await page.goto('https://discord.com/channels/@me', { waitUntil: 'networkidle' });
@@ -95,7 +95,7 @@ class DiscordBrowser {
         // Login success event captured here
         logger.info('Login successful! Saving session...');
         const cookies = await this.browser.cookies();
-        fs.writeFileSync(sessionPath, JSON.stringify(cookies, null, 2));
+        await sessionService.storeSession(this.name, this.userId, cookies);
 
         logger.info('Session saved. Browser will remain open.');
     }
