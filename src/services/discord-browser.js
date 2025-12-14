@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import logger from '../application/logging.js';
-import sessionService from './session-service.js';
+import path from 'path';
+import fs from 'fs';
 
 class DiscordBrowser {
     constructor(config = {}) {
@@ -74,10 +75,11 @@ class DiscordBrowser {
     async login(pageKey = 'default') {
         const page = await this.getPage(pageKey);
 
-        const session = await sessionService.checkSessionExists(this.userId, this.name);
+        const sessionPath = path.join(this.userDataDir, 'session.json');
 
-        if (session) {
-            const cookies = JSON.parse(session.sessionJson);
+        // Load cookies kalau sudah login sebelumnya
+        if (fs.existsSync(sessionPath)) {
+            const cookies = JSON.parse(fs.readFileSync(sessionPath));
             await this.browser.addCookies(cookies);
             logger.info('Cookies loaded. Skipping login.');
             await page.goto('https://discord.com/channels/@me', { waitUntil: 'networkidle' });
@@ -95,7 +97,7 @@ class DiscordBrowser {
         // Login success event captured here
         logger.info('Login successful! Saving session...');
         const cookies = await this.browser.cookies();
-        await sessionService.storeSession(this.name, this.userId, cookies);
+        fs.writeFileSync(sessionPath, JSON.stringify(cookies, null, 2));
 
         logger.info('Session saved. Browser will remain open.');
     }

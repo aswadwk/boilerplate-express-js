@@ -86,7 +86,8 @@ async function startBrowser(ws, data) {
 
         // Create context
         context = await browser.newContext({
-            viewport: null,
+            // view port commons 1920x1080
+            viewport: { width: 1920, height: 1080 },
             userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         });
 
@@ -358,7 +359,7 @@ function startScreenshotStream() {
                 // Page might be navigating, ignore
             }
         }
-    }, 300); // Update every 500ms
+    }, 50); // Update every 500ms
 }
 
 function isBrowserRunning() {
