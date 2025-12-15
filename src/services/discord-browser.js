@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import logger from '../application/logging.js';
 import path from 'path';
 import fs from 'fs';
+import zlib from 'zlib';
 
 class DiscordBrowser {
     constructor(config = {}) {
@@ -335,6 +336,153 @@ class DiscordBrowser {
         this.activeListeners.set(pageKey, true);
         logger.info(`Listening for new messages on: ${channelUrl}`);
     }
+
+    /**
+     * Listen for Gateway events directly from WebSocket
+     * Captures MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE
+     */
+
+    async listenForGatewayEvents(callback, pageKey = 'default') {
+        const page = await this.getPage(pageKey);
+
+        logger.info(`Starting Discord Gateway listener on page ${pageKey}`);
+
+        page.on('websocket', (ws) => {
+            const url = ws.url();
+            logger.info(`WebSocket URL: ${url}`);
+
+            if (url.includes('gateway.discord.gg')) {
+                logger.info('✅ Connected to Discord Gateway WS');
+
+                // Buat SATU inflator untuk SEMUA frames
+                const inflator = zlib.createInflate({
+                    chunkSize: 128 * 1024,
+                    flush: zlib.Z_SYNC_FLUSH
+                });
+
+                let buffer = Buffer.alloc(0);
+
+                // Collect decompressed chunks
+                inflator.on('data', (chunk) => {
+                    buffer = Buffer.concat([buffer, chunk]);
+                });
+
+                inflator.on('error', (err) => {
+                    logger.error(`Inflator error: ${err.message}`);
+                });
+
+                const suffix = Buffer.from([0x00, 0x00, 0xff, 0xff]);
+                let frameCount = 0;
+
+                ws.on('framereceived', (frame) => {
+                    frameCount++;
+
+                    try {
+                        // Convert to Buffer
+                        const data = Buffer.isBuffer(frame.payload)
+                            ? frame.payload
+                            : Buffer.from(frame.payload);
+
+                        logger.debug(`Frame #${frameCount}: ${data.length} bytes`);
+
+                        // Feed data ke inflator
+                        inflator.write(data);
+
+                        // Cek apakah ini akhir dari message (ada suffix)
+                        const hasCompleteSuffix = data.length >= 4 &&
+                            data.slice(-4).equals(suffix);
+
+                        if (hasCompleteSuffix) {
+                            // Flush untuk mendapatkan hasil decompression
+                            inflator.flush(zlib.Z_SYNC_FLUSH, () => {
+                                if (buffer.length === 0) {
+                                    logger.warn('No data after flush');
+                                    return;
+                                }
+
+                                try {
+                                    const text = buffer.toString('utf8');
+                                    buffer = Buffer.alloc(0); // Reset untuk message berikutnya
+
+                                    logger.info(`✅ Decompressed ${text.length} chars`);
+
+                                    const parsed = JSON.parse(text);
+
+                                    logger.info(`📦 op: ${parsed.op}, type: ${parsed.t || 'N/A'}`);
+
+                                    // Handle events
+                                    if (parsed.op === 10) {
+                                        logger.info('🎉 HELLO - Heartbeat interval:', parsed.d?.heartbeat_interval);
+                                    }
+
+                                    if (parsed.op === 0 && parsed.t === 'READY') {
+                                        logger.info('🎉 READY - User:', parsed.d?.user?.username);
+                                    }
+
+                                    if (parsed.op === 11) {
+                                        logger.debug('💓 Heartbeat ACK');
+                                    }
+
+                                    if (parsed.op === 0) {
+                                        const { t, d } = parsed;
+
+                                        if (['MESSAGE_CREATE', 'MESSAGE_UPDATE', 'MESSAGE_DELETE'].includes(t)) {
+                                            logger.info(`📨 ${t}`);
+
+                                            if (t === 'MESSAGE_CREATE' && d.author) {
+                                                logger.info(`   ${d.author.username}: ${d.content?.substring(0, 100) || '[no text]'}`);
+                                            }
+
+                                            callback({ event: t, data: d });
+                                        } else if (t) {
+                                            logger.debug(`Other event: ${t}`);
+                                        }
+                                    }
+
+                                } catch (parseError) {
+                                    logger.error(`Parse error: ${parseError.message}`);
+                                    logger.debug(`Text preview: ${buffer.toString('utf8').substring(0, 200)}`);
+                                }
+                            });
+                        } else {
+                            logger.debug(`   Waiting for more data (no suffix yet)...`);
+                        }
+
+                    } catch (error) {
+                        logger.error(`Frame error: ${error.message}`);
+                    }
+                });
+
+                ws.on('close', () => {
+                    logger.warn('⚠️ WebSocket closed');
+                    inflator.end();
+                    logger.info(`Total frames processed: ${frameCount}`);
+                });
+            }
+        });
+
+        this.activeListeners.set(pageKey + '_gateway', true);
+    }
+
+    // Helper function untuk process event
+    processEvent(data, callback) {
+        if (data.op === 10) {
+            logger.info('🎉 EVENT: Hello');
+        }
+
+        if (data.op === 0 && data.t === 'READY') {
+            logger.info('🎉 EVENT: Ready');
+        }
+
+        if (data.op === 0) {
+            const { t, d } = data;
+            if (['MESSAGE_CREATE', 'MESSAGE_UPDATE', 'MESSAGE_DELETE'].includes(t)) {
+                logger.info(`📨 EVENT: ${t}`);
+                callback({ event: t, data: d });
+            }
+        }
+    }
+
 
     async stopListening(pageKey = 'default') {
         const page = this.pages.get(pageKey);

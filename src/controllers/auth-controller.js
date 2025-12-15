@@ -65,14 +65,18 @@ const scrapeMessages = async (req, res, next) => {
         const { channelUrl, options } = req.body;
         const discordBrowser = new DiscordBrowser({});
         await discordBrowser.login();
+
+        await discordBrowser.listenForGatewayEvents(
+            (event) => console.log('Gateway event:', event)
+        );
+
+
         const messages = await discordBrowser.scrapeMessages(channelUrl, options);
         logger.info(`Scraped ${messages.length} messages from ${channelUrl}`);
-        // await discordBrowser.close();
 
-        await discordBrowser.listenForNewMessages(
-            channelUrl,
-            (msg) => console.log('New message:', msg),
-        );
+        // await discordBrowser.listenForGatewayEvents(
+        //     (event) => console.log('Gateway event:', event),
+        // );
 
         res.status(200).json({
             status: true,

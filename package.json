@@ -34,7 +34,8 @@
     "playwright": "^1.57.0",
     "uuid": "^9.0.1",
     "winston": "^3.13.0",
-    "ws": "^8.14.2"
+    "ws": "^8.14.2",
+    "zlib": "^1.0.5"
   },
   "devDependencies": {
     "@babel/preset-env": "^7.24.5",
